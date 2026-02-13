@@ -62,15 +62,15 @@ const ambulanceIcon = createIcon(
 
 const activeAmbulanceIcon = createIcon(
   `<div class="ambulance-flash" style="
-    width: 36px; height: 36px;
+    width: 40px; height: 40px;
     background: hsl(38, 92%, 50%);
-    border: 2px solid hsl(38, 92%, 70%);
-    border-radius: 8px;
+    border: 3px solid hsl(38, 92%, 70%);
+    border-radius: 10px;
     display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 0 20px hsl(38 92% 50% / 0.6);
-    font-size: 18px; line-height: 1;
+    box-shadow: 0 0 24px hsl(38 92% 50% / 0.7), 0 0 48px hsl(38 92% 50% / 0.3);
+    font-size: 20px; line-height: 1;
   ">🚑</div>`,
-  [36, 36]
+  [40, 40]
 )
 
 // Center map on initial user position
@@ -84,18 +84,33 @@ function InitialCenter({ position }: { position: LatLng | null }) {
   return null
 }
 
-// Smoothly follow ambulance during dispatch (like Uber follow-cam)
+// Smoothly follow ambulance during dispatch -- zooms in closer for Uber-like feel
 function FollowAmbulance({ position }: { position: LatLng | null }) {
   const map = useMap()
+  const hasZoomedIn = useMemo(() => ({ current: false }), [])
+
   useEffect(() => {
     if (position) {
-      map.panTo([position.lat, position.lng], {
-        animate: true,
-        duration: 0.3,
-        easeLinearity: 0.5,
-      })
+      // Zoom in to 16 on first follow for a close-up view
+      if (!hasZoomedIn.current) {
+        map.setView([position.lat, position.lng], 16, {
+          animate: true,
+          duration: 0.8,
+        })
+        hasZoomedIn.current = true
+      } else {
+        map.panTo([position.lat, position.lng], {
+          animate: true,
+          duration: 0.15,
+          easeLinearity: 0.5,
+        })
+      }
     }
-  }, [map, position])
+    if (!position) {
+      hasZoomedIn.current = false
+    }
+  }, [map, position, hasZoomedIn])
+
   return null
 }
 
@@ -107,6 +122,7 @@ interface DispatchMapProps {
   activeAmbulancePosition: LatLng | null
   routeToUser: LatLng[] | null
   routeToHospital: LatLng[] | null
+  traveledTrail: LatLng[]
   center: LatLng
   followPosition: LatLng | null
 }
@@ -119,6 +135,7 @@ export function DispatchMap({
   activeAmbulancePosition,
   routeToUser,
   routeToHospital,
+  traveledTrail,
   center,
   followPosition,
 }: DispatchMapProps) {
@@ -126,6 +143,20 @@ export function DispatchMap({
     () => FLOOD_ZONES.map((zone) => zone.map((p) => [p.lat, p.lng] as [number, number])),
     []
   )
+
+  // Only render every Nth trail point to avoid perf issues with hundreds of Polyline re-renders
+  const trailPositions = useMemo(() => {
+    if (traveledTrail.length < 2) return null
+    // Sample every 5th point for performance
+    const sampled: [number, number][] = []
+    for (let i = 0; i < traveledTrail.length; i += 5) {
+      sampled.push([traveledTrail[i].lat, traveledTrail[i].lng])
+    }
+    // Always include the last point
+    const last = traveledTrail[traveledTrail.length - 1]
+    sampled.push([last.lat, last.lng])
+    return sampled
+  }, [traveledTrail])
 
   return (
     <MapContainer
@@ -174,43 +205,58 @@ export function DispatchMap({
           <Marker key={a.id} position={[a.lat, a.lng]} icon={ambulanceIcon} />
         ))}
 
-      {/* Active ambulance */}
-      {activeAmbulancePosition && (
-        <Marker
-          position={[activeAmbulancePosition.lat, activeAmbulancePosition.lng]}
-          icon={activeAmbulanceIcon}
-        />
-      )}
-
-      {/* User position */}
-      {userPosition && (
-        <Marker position={[userPosition.lat, userPosition.lng]} icon={userIcon} />
-      )}
-
-      {/* Route: ambulance to user */}
+      {/* Route: ambulance to user (dashed, ahead of ambulance) */}
       {routeToUser && routeToUser.length > 1 && (
         <Polyline
           positions={routeToUser.map((p) => [p.lat, p.lng] as [number, number])}
           pathOptions={{
             color: "hsl(38, 92%, 50%)",
             weight: 3,
-            opacity: 0.8,
+            opacity: 0.4,
             dashArray: "8, 12",
           }}
         />
       )}
 
-      {/* Route: user to hospital */}
+      {/* Route: user to hospital (dashed, ahead of ambulance) */}
       {routeToHospital && routeToHospital.length > 1 && (
         <Polyline
           positions={routeToHospital.map((p) => [p.lat, p.lng] as [number, number])}
           pathOptions={{
             color: "hsl(142, 71%, 45%)",
             weight: 3,
-            opacity: 0.8,
+            opacity: 0.4,
             dashArray: "8, 12",
           }}
         />
+      )}
+
+      {/* Traveled trail -- solid bright line behind the ambulance (like Uber's blue path) */}
+      {trailPositions && trailPositions.length > 1 && (
+        <Polyline
+          positions={trailPositions}
+          pathOptions={{
+            color: "hsl(199, 89%, 58%)",
+            weight: 5,
+            opacity: 0.9,
+            lineCap: "round",
+            lineJoin: "round",
+          }}
+        />
+      )}
+
+      {/* Active ambulance (rendered on top) */}
+      {activeAmbulancePosition && (
+        <Marker
+          position={[activeAmbulancePosition.lat, activeAmbulancePosition.lng]}
+          icon={activeAmbulanceIcon}
+          zIndexOffset={1000}
+        />
+      )}
+
+      {/* User position */}
+      {userPosition && (
+        <Marker position={[userPosition.lat, userPosition.lng]} icon={userIcon} />
       )}
     </MapContainer>
   )

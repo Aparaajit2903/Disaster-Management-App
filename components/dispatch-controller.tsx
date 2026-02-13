@@ -17,7 +17,7 @@ import {
 import { StatsPanel } from "@/components/stats-panel"
 import { SaveMeButton } from "@/components/save-me-button"
 import { NotificationToast } from "@/components/notification-toast"
-import { LiveTracker, type TrackingData, type TrackingPhase } from "@/components/live-tracker"
+import { LiveTracker, type TrackingData } from "@/components/live-tracker"
 import { MapPin, Navigation } from "lucide-react"
 
 const DispatchMap = dynamic(
@@ -35,10 +35,13 @@ const DispatchMap = dynamic(
   }
 )
 
-const ANIMATION_STEP_MS = 40
-const STEPS_TO_USER = 80
-const STEPS_TO_HOSPITAL = 100
-const AMBULANCE_SPEED_KMH = 45 // simulated average speed
+// ---- Timing config ----
+// Each step = 60ms. To-user = 500 steps => ~30s. To-hospital = 600 steps => ~36s.
+// This gives the user a real-time Uber/Ola-like tracking feel.
+const ANIMATION_STEP_MS = 60
+const STEPS_TO_USER = 500
+const STEPS_TO_HOSPITAL = 600
+const AMBULANCE_SPEED_KMH = 45
 
 export function DispatchController() {
   const [userPosition, setUserPosition] = useState<LatLng | null>(null)
@@ -54,7 +57,10 @@ export function DispatchController() {
   const [routeToUser, setRouteToUser] = useState<LatLng[] | null>(null)
   const [routeToHospital, setRouteToHospital] = useState<LatLng[] | null>(null)
 
-  // Follow-cam: the map will re-center on this position while tracking
+  // Traveled trail (positions the ambulance has already passed through)
+  const [traveledTrail, setTraveledTrail] = useState<LatLng[]>([])
+
+  // Follow-cam
   const [followPosition, setFollowPosition] = useState<LatLng | null>(null)
 
   // Live tracking data
@@ -93,7 +99,7 @@ export function DispatchController() {
     )
   }, [])
 
-  // Animate movement along positions array with tracking updates
+  // Animate along positions with per-step callback
   const animateMovement = useCallback(
     (
       positions: LatLng[],
@@ -118,6 +124,35 @@ export function DispatchController() {
     []
   )
 
+  const resetDispatch = useCallback(
+    (ambulance: Ambulance, hospital: Hospital) => {
+      setAmbulances((prev) =>
+        prev.map((a) =>
+          a.id === ambulance.id
+            ? { ...a, available: true, lat: hospital.lat, lng: hospital.lng }
+            : a
+        )
+      )
+      setActiveAmbulanceId(null)
+      setActiveAmbulancePos(null)
+      setRouteToUser(null)
+      setRouteToHospital(null)
+      setTraveledTrail([])
+      setFollowPosition(null)
+      setTrackingData({
+        phase: "idle",
+        ambulanceLabel: null,
+        ambulancePosition: null,
+        destinationName: null,
+        distanceRemaining: 0,
+        etaSeconds: 0,
+        progress: 0,
+        speed: 0,
+      })
+    },
+    []
+  )
+
   // Main dispatch handler
   const handleSaveMe = useCallback(() => {
     if (!userPosition || trackingData.phase !== "idle") return
@@ -128,19 +163,23 @@ export function DispatchController() {
     const ambulanceStart: LatLng = { lat: ambulance.lat, lng: ambulance.lng }
     const distToUser = haversineDistance(ambulanceStart, userPosition)
 
+    // Calculate realistic ETA in seconds: distance / speed * 3600
+    const etaToUserSecs = (distToUser / AMBULANCE_SPEED_KMH) * 3600
+
     setActiveAmbulanceId(ambulance.id)
     setAmbulances((prev) =>
       prev.map((a) => (a.id === ambulance.id ? { ...a, available: false } : a))
     )
+    setTraveledTrail([ambulanceStart])
 
     // Phase: dispatching
     setTrackingData({
       phase: "dispatching",
       ambulanceLabel: ambulance.label,
       ambulancePosition: ambulanceStart,
-      destinationName: null,
+      destinationName: "Your Location",
       distanceRemaining: distToUser,
-      etaSeconds: (distToUser / AMBULANCE_SPEED_KMH) * 3600,
+      etaSeconds: etaToUserSecs,
       progress: 0,
       speed: 0,
     })
@@ -150,6 +189,10 @@ export function DispatchController() {
     const toUserPositions = interpolatePositions(ambulanceStart, userPosition, STEPS_TO_USER)
     setRouteToUser(toUserPositions)
 
+    // Hold hospital ref for reset
+    let targetHospital: Hospital | null = null
+
+    // Start moving after a brief "finding route" delay
     setTimeout(() => {
       // Phase: en-route to user
       setTrackingData((prev) => ({ ...prev, phase: "en-route" }))
@@ -161,10 +204,14 @@ export function DispatchController() {
           setActiveAmbulancePos(pos)
           setFollowPosition(pos)
 
+          // Build up the traveled trail
+          setTraveledTrail((prev) => [...prev, pos])
+
           const progress = ((idx + 1) / total) * 100
           const remaining = distToUser * (1 - (idx + 1) / total)
-          const eta = (remaining / AMBULANCE_SPEED_KMH) * 3600
-          // Add a slight speed variation for realism
+          // Calculate ETA based on remaining steps and step interval for a smooth countdown
+          const remainingSteps = total - (idx + 1)
+          const etaSecs = (remainingSteps * ANIMATION_STEP_MS) / 1000
           const speedVariation = 0.85 + Math.random() * 0.3
           const speed = AMBULANCE_SPEED_KMH * speedVariation
 
@@ -172,13 +219,13 @@ export function DispatchController() {
             ...prev,
             ambulancePosition: pos,
             distanceRemaining: remaining,
-            etaSeconds: eta,
+            etaSeconds: etaSecs,
             progress,
             speed,
           }))
         },
         () => {
-          // Ambulance reached user - Phase: pickup
+          // Ambulance reached user
           setTrackingData((prev) => ({
             ...prev,
             phase: "pickup",
@@ -188,21 +235,22 @@ export function DispatchController() {
             speed: 0,
           }))
 
-          // Brief pause at pickup, then transport
+          // Pickup pause (3 seconds)
           setTimeout(() => {
             const hospital = findNearestHospital(userPosition, hospitals)
             if (!hospital) return
+            targetHospital = hospital
 
-            const distToHospital = haversineDistance(userPosition, {
-              lat: hospital.lat,
-              lng: hospital.lng,
-            })
+            const hospitalPos: LatLng = { lat: hospital.lat, lng: hospital.lng }
+            const distToHospital = haversineDistance(userPosition, hospitalPos)
             const toHospitalPositions = interpolatePositions(
               userPosition,
-              { lat: hospital.lat, lng: hospital.lng },
+              hospitalPos,
               STEPS_TO_HOSPITAL
             )
             setRouteToHospital(toHospitalPositions)
+            // Reset trail for the new leg
+            setTraveledTrail([userPosition])
 
             // Phase: transporting
             setTrackingData((prev) => ({
@@ -210,7 +258,7 @@ export function DispatchController() {
               phase: "transporting",
               destinationName: hospital.name,
               distanceRemaining: distToHospital,
-              etaSeconds: (distToHospital / AMBULANCE_SPEED_KMH) * 3600,
+              etaSeconds: (STEPS_TO_HOSPITAL * ANIMATION_STEP_MS) / 1000,
               progress: 0,
               speed: AMBULANCE_SPEED_KMH,
             }))
@@ -221,10 +269,12 @@ export function DispatchController() {
               (pos, idx, total) => {
                 setActiveAmbulancePos(pos)
                 setFollowPosition(pos)
+                setTraveledTrail((prev) => [...prev, pos])
 
                 const progress = ((idx + 1) / total) * 100
                 const remaining = distToHospital * (1 - (idx + 1) / total)
-                const eta = (remaining / AMBULANCE_SPEED_KMH) * 3600
+                const remainingSteps = total - (idx + 1)
+                const etaSecs = (remainingSteps * ANIMATION_STEP_MS) / 1000
                 const speedVariation = 0.85 + Math.random() * 0.3
                 const speed = AMBULANCE_SPEED_KMH * speedVariation
 
@@ -232,7 +282,7 @@ export function DispatchController() {
                   ...prev,
                   ambulancePosition: pos,
                   distanceRemaining: remaining,
-                  etaSeconds: eta,
+                  etaSeconds: etaSecs,
                   progress,
                   speed,
                 }))
@@ -261,37 +311,19 @@ export function DispatchController() {
                 setShowNotification(true)
                 setFollowPosition(null)
 
-                // Reset after delay
+                // Keep complete state visible for 8 seconds before resetting
                 setTimeout(() => {
-                  setAmbulances((prev) =>
-                    prev.map((a) =>
-                      a.id === ambulance.id
-                        ? { ...a, available: true, lat: hospital.lat, lng: hospital.lng }
-                        : a
-                    )
-                  )
-                  setActiveAmbulanceId(null)
-                  setActiveAmbulancePos(null)
-                  setRouteToUser(null)
-                  setRouteToHospital(null)
-                  setTrackingData({
-                    phase: "idle",
-                    ambulanceLabel: null,
-                    ambulancePosition: null,
-                    destinationName: null,
-                    distanceRemaining: 0,
-                    etaSeconds: 0,
-                    progress: 0,
-                    speed: 0,
-                  })
-                }, 4000)
+                  if (targetHospital) {
+                    resetDispatch(ambulance, targetHospital)
+                  }
+                }, 8000)
               }
             )
-          }, 1500)
+          }, 3000) // 3s pickup hold
         }
       )
-    }, 800)
-  }, [userPosition, trackingData.phase, ambulances, hospitals, animateMovement])
+    }, 1500) // 1.5s dispatch delay
+  }, [userPosition, trackingData.phase, ambulances, hospitals, animateMovement, resetDispatch])
 
   useEffect(() => {
     return () => {
@@ -314,7 +346,6 @@ export function DispatchController() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
-      {/* Map */}
       <DispatchMap
         userPosition={userPosition}
         hospitals={hospitals}
@@ -323,6 +354,7 @@ export function DispatchController() {
         activeAmbulancePosition={activeAmbulancePos}
         routeToUser={routeToUser}
         routeToHospital={routeToHospital}
+        traveledTrail={traveledTrail}
         center={userPosition || DEFAULT_CENTER}
         followPosition={followPosition}
       />
@@ -359,7 +391,7 @@ export function DispatchController() {
         patientsSaved={patientsSaved}
       />
 
-      {/* Save Me button — hide when tracker is active */}
+      {/* Save Me button -- only visible when idle */}
       {trackingData.phase === "idle" && (
         <SaveMeButton
           onClick={handleSaveMe}

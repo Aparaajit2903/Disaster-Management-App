@@ -1,0 +1,152 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 20% 7%;
+    --foreground: 210 20% 95%;
+    --card: 220 18% 10%;
+    --card-foreground: 210 20% 95%;
+    --popover: 220 18% 10%;
+    --popover-foreground: 210 20% 95%;
+    --primary: 199 89% 48%;
+    --primary-foreground: 220 20% 7%;
+    --secondary: 220 14% 16%;
+    --secondary-foreground: 210 20% 90%;
+    --muted: 220 14% 14%;
+    --muted-foreground: 215 14% 55%;
+    --accent: 0 72% 51%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 220 14% 18%;
+    --input: 220 14% 18%;
+    --ring: 199 89% 48%;
+    --chart-1: 199 89% 48%;
+    --chart-2: 142 71% 45%;
+    --chart-3: 0 72% 51%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 280 65% 60%;
+    --radius: 0.75rem;
+    --sidebar-background: 220 18% 10%;
+    --sidebar-foreground: 210 20% 95%;
+    --sidebar-primary: 199 89% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 14% 16%;
+    --sidebar-accent-foreground: 210 20% 90%;
+    --sidebar-border: 220 14% 18%;
+    --sidebar-ring: 199 89% 48%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* Leaflet overrides for dark theme */
+.leaflet-container {
+  background: hsl(220 20% 7%) !important;
+  font-family: inherit;
+}
+
+.leaflet-control-zoom a {
+  background: hsl(220 18% 10% / 0.9) !important;
+  color: hsl(210 20% 95%) !important;
+  border-color: hsl(220 14% 18%) !important;
+  backdrop-filter: blur(12px);
+}
+
+.leaflet-control-zoom a:hover {
+  background: hsl(220 14% 16% / 0.95) !important;
+}
+
+.leaflet-control-attribution {
+  background: hsl(220 18% 10% / 0.7) !important;
+  color: hsl(215 14% 55%) !important;
+  font-size: 10px !important;
+  backdrop-filter: blur(8px);
+}
+
+.leaflet-control-attribution a {
+  color: hsl(199 89% 48%) !important;
+}
+
+/* Flood zone pulse animation */
+@keyframes flood-pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.45; }
+}
+
+.flood-zone-pulse {
+  animation: flood-pulse 3s ease-in-out infinite;
+}
+
+/* Save me button pulse */
+@keyframes save-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 hsl(0 72% 51% / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 16px hsl(0 72% 51% / 0);
+  }
+}
+
+.save-me-pulse {
+  animation: save-pulse 2s ease-in-out infinite;
+}
+
+/* Ambulance marker animation */
+@keyframes ambulance-flash {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.4); }
+}
+
+.ambulance-flash {
+  animation: ambulance-flash 0.5s ease-in-out infinite;
+}
+
+/* Glassmorphism panel */
+.glass-panel {
+  background: hsl(220 18% 10% / 0.75);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid hsl(220 14% 18% / 0.6);
+}
+
+/* Success notification */
+@keyframes slide-in-top {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.slide-in-top {
+  animation: slide-in-top 0.4s ease-out;
+}
+
+/* Smooth counter animation */
+@keyframes count-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.count-up {
+  animation: count-up 0.3s ease-out;
+}

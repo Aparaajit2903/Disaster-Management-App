@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo } from "react"
 import {
   MapContainer,
   TileLayer,
@@ -13,7 +13,6 @@ import L from "leaflet"
 import type { Ambulance, Hospital, LatLng } from "@/lib/simulation-data"
 import { FLOOD_ZONES } from "@/lib/simulation-data"
 
-// Custom icon factories
 function createIcon(html: string, size: [number, number] = [32, 32]) {
   return L.divIcon({
     html,
@@ -74,12 +73,27 @@ const activeAmbulanceIcon = createIcon(
   [36, 36]
 )
 
-// Component to recenter the map when user position changes
-function RecenterMap({ position }: { position: LatLng | null }) {
+// Center map on initial user position
+function InitialCenter({ position }: { position: LatLng | null }) {
   const map = useMap()
   useEffect(() => {
     if (position) {
       map.setView([position.lat, position.lng], 15, { animate: true })
+    }
+  }, [map, position])
+  return null
+}
+
+// Smoothly follow ambulance during dispatch (like Uber follow-cam)
+function FollowAmbulance({ position }: { position: LatLng | null }) {
+  const map = useMap()
+  useEffect(() => {
+    if (position) {
+      map.panTo([position.lat, position.lng], {
+        animate: true,
+        duration: 0.3,
+        easeLinearity: 0.5,
+      })
     }
   }, [map, position])
   return null
@@ -94,6 +108,7 @@ interface DispatchMapProps {
   routeToUser: LatLng[] | null
   routeToHospital: LatLng[] | null
   center: LatLng
+  followPosition: LatLng | null
 }
 
 export function DispatchMap({
@@ -105,6 +120,7 @@ export function DispatchMap({
   routeToUser,
   routeToHospital,
   center,
+  followPosition,
 }: DispatchMapProps) {
   const floodZoneLatLngs = useMemo(
     () => FLOOD_ZONES.map((zone) => zone.map((p) => [p.lat, p.lng] as [number, number])),
@@ -124,7 +140,11 @@ export function DispatchMap({
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>'
       />
 
-      {userPosition && <RecenterMap position={userPosition} />}
+      {/* Center on user position initially */}
+      {!followPosition && userPosition && <InitialCenter position={userPosition} />}
+
+      {/* Follow ambulance during active dispatch */}
+      {followPosition && <FollowAmbulance position={followPosition} />}
 
       {/* Flood zones */}
       {floodZoneLatLngs.map((zone, i) => (

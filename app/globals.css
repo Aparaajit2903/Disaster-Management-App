@@ -150,3 +150,25 @@
 .count-up {
   animation: count-up 0.3s ease-out;
 }
+
+/* Tracker panel slide up */
+@keyframes tracker-slide-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.tracker-slide-up {
+  animation: tracker-slide-up 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Custom marker cleanup */
+.custom-marker {
+  background: transparent !important;
+  border: none !important;
+}

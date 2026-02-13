@@ -7,11 +7,11 @@ import {
   Marker,
   Polygon,
   Polyline,
+  Tooltip,
   useMap,
 } from "react-leaflet"
 import L from "leaflet"
 import type { Ambulance, Hospital, LatLng } from "@/lib/simulation-data"
-import { FLOOD_ZONES } from "@/lib/simulation-data"
 
 function createIcon(html: string, size: [number, number] = [32, 32]) {
   return L.divIcon({
@@ -73,7 +73,6 @@ const activeAmbulanceIcon = createIcon(
   [40, 40]
 )
 
-// Center map on initial user position
 function InitialCenter({ position }: { position: LatLng | null }) {
   const map = useMap()
   useEffect(() => {
@@ -84,14 +83,12 @@ function InitialCenter({ position }: { position: LatLng | null }) {
   return null
 }
 
-// Smoothly follow ambulance during dispatch -- zooms in closer for Uber-like feel
 function FollowAmbulance({ position }: { position: LatLng | null }) {
   const map = useMap()
   const hasZoomedIn = useMemo(() => ({ current: false }), [])
 
   useEffect(() => {
     if (position) {
-      // Zoom in to 16 on first follow for a close-up view
       if (!hasZoomedIn.current) {
         map.setView([position.lat, position.lng], 16, {
           animate: true,
@@ -125,6 +122,7 @@ interface DispatchMapProps {
   traveledTrail: LatLng[]
   center: LatLng
   followPosition: LatLng | null
+  floodZones: LatLng[][]
 }
 
 export function DispatchMap({
@@ -138,21 +136,19 @@ export function DispatchMap({
   traveledTrail,
   center,
   followPosition,
+  floodZones,
 }: DispatchMapProps) {
   const floodZoneLatLngs = useMemo(
-    () => FLOOD_ZONES.map((zone) => zone.map((p) => [p.lat, p.lng] as [number, number])),
-    []
+    () => floodZones.map((zone) => zone.map((p) => [p.lat, p.lng] as [number, number])),
+    [floodZones]
   )
 
-  // Only render every Nth trail point to avoid perf issues with hundreds of Polyline re-renders
   const trailPositions = useMemo(() => {
     if (traveledTrail.length < 2) return null
-    // Sample every 5th point for performance
     const sampled: [number, number][] = []
-    for (let i = 0; i < traveledTrail.length; i += 5) {
+    for (let i = 0; i < traveledTrail.length; i += 3) {
       sampled.push([traveledTrail[i].lat, traveledTrail[i].lng])
     }
-    // Always include the last point
     const last = traveledTrail[traveledTrail.length - 1]
     sampled.push([last.lat, last.lng])
     return sampled
@@ -171,10 +167,7 @@ export function DispatchMap({
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>'
       />
 
-      {/* Center on user position initially */}
       {!followPosition && userPosition && <InitialCenter position={userPosition} />}
-
-      {/* Follow ambulance during active dispatch */}
       {followPosition && <FollowAmbulance position={followPosition} />}
 
       {/* Flood zones */}
@@ -193,19 +186,36 @@ export function DispatchMap({
         />
       ))}
 
-      {/* Hospitals */}
+      {/* Hospitals with name tooltips */}
       {hospitals.map((h) => (
-        <Marker key={h.id} position={[h.lat, h.lng]} icon={hospitalIcon} />
+        <Marker key={h.id} position={[h.lat, h.lng]} icon={hospitalIcon}>
+          <Tooltip
+            direction="top"
+            offset={[0, -16]}
+            permanent={false}
+            className="hospital-tooltip"
+          >
+            <span className="text-xs font-semibold">{h.name}</span>
+            <br />
+            <span className="text-[10px] text-gray-400">
+              Trauma: {h.traumaBeds} | ER: {h.erBeds}
+            </span>
+          </Tooltip>
+        </Marker>
       ))}
 
-      {/* Idle ambulances */}
+      {/* Idle ambulances (parked at hospitals) */}
       {ambulances
         .filter((a) => a.id !== activeAmbulanceId && a.available)
         .map((a) => (
-          <Marker key={a.id} position={[a.lat, a.lng]} icon={ambulanceIcon} />
+          <Marker key={a.id} position={[a.lat, a.lng]} icon={ambulanceIcon}>
+            <Tooltip direction="top" offset={[0, -18]}>
+              <span className="text-xs font-semibold">{a.label}</span>
+            </Tooltip>
+          </Marker>
         ))}
 
-      {/* Route: ambulance to user (dashed, ahead of ambulance) */}
+      {/* Route: hospital to user (dashed) */}
       {routeToUser && routeToUser.length > 1 && (
         <Polyline
           positions={routeToUser.map((p) => [p.lat, p.lng] as [number, number])}
@@ -218,7 +228,7 @@ export function DispatchMap({
         />
       )}
 
-      {/* Route: user to hospital (dashed, ahead of ambulance) */}
+      {/* Route: user to hospital (dashed) */}
       {routeToHospital && routeToHospital.length > 1 && (
         <Polyline
           positions={routeToHospital.map((p) => [p.lat, p.lng] as [number, number])}
@@ -231,7 +241,7 @@ export function DispatchMap({
         />
       )}
 
-      {/* Traveled trail -- solid bright line behind the ambulance (like Uber's blue path) */}
+      {/* Traveled trail */}
       {trailPositions && trailPositions.length > 1 && (
         <Polyline
           positions={trailPositions}
@@ -245,7 +255,7 @@ export function DispatchMap({
         />
       )}
 
-      {/* Active ambulance (rendered on top) */}
+      {/* Active ambulance */}
       {activeAmbulancePosition && (
         <Marker
           position={[activeAmbulancePosition.lat, activeAmbulancePosition.lng]}
@@ -256,7 +266,11 @@ export function DispatchMap({
 
       {/* User position */}
       {userPosition && (
-        <Marker position={[userPosition.lat, userPosition.lng]} icon={userIcon} />
+        <Marker position={[userPosition.lat, userPosition.lng]} icon={userIcon}>
+          <Tooltip direction="top" offset={[0, -12]} permanent>
+            <span className="text-xs font-bold text-red-500">You are here</span>
+          </Tooltip>
+        </Marker>
       )}
     </MapContainer>
   )

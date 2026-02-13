@@ -1,10 +1,26 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Navigation, Clock, Gauge, MapPin, Building2, Truck, Timer, CheckCircle2 } from "lucide-react"
+import {
+  Navigation,
+  Clock,
+  Gauge,
+  MapPin,
+  Building2,
+  Truck,
+  Timer,
+  CheckCircle2,
+  Route,
+} from "lucide-react"
 import type { LatLng } from "@/lib/simulation-data"
 
-export type TrackingPhase = "idle" | "dispatching" | "en-route" | "pickup" | "transporting" | "complete"
+export type TrackingPhase =
+  | "idle"
+  | "dispatching"
+  | "en-route"
+  | "pickup"
+  | "transporting"
+  | "complete"
 
 export interface TrackingData {
   phase: TrackingPhase
@@ -20,7 +36,6 @@ export interface TrackingData {
 export function LiveTracker({ data }: { data: TrackingData }) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
 
-  // Elapsed timer -- starts counting when we leave idle, resets when back to idle
   useEffect(() => {
     if (data.phase === "idle") {
       setElapsedSeconds(0)
@@ -39,14 +54,14 @@ export function LiveTracker({ data }: { data: TrackingData }) {
     { label: string; sublabel: string; color: string; icon: React.ReactNode }
   > = {
     dispatching: {
-      label: "Finding your ambulance",
-      sublabel: `Assigning ${data.ambulanceLabel ?? "unit"}...`,
+      label: "Dispatching ambulance",
+      sublabel: `${data.ambulanceLabel ?? "Unit"} from nearest hospital`,
       color: "hsl(38 92% 50%)",
       icon: <Truck className="h-5 w-5" />,
     },
     "en-route": {
       label: `${data.ambulanceLabel ?? "Ambulance"} is on the way`,
-      sublabel: "Heading to your location",
+      sublabel: "Heading to your location from hospital",
       color: "hsl(38 92% 50%)",
       icon: <Navigation className="h-5 w-5" />,
     },
@@ -102,7 +117,6 @@ export function LiveTracker({ data }: { data: TrackingData }) {
             </p>
             <p className="text-xs text-muted-foreground">{config.sublabel}</p>
           </div>
-          {/* Live badge + elapsed timer */}
           <div className="flex flex-col items-end gap-1">
             {isMoving && (
               <div className="flex items-center gap-1.5">
@@ -123,12 +137,14 @@ export function LiveTracker({ data }: { data: TrackingData }) {
             )}
             <div className="flex items-center gap-1 text-muted-foreground">
               <Timer className="h-3 w-3" />
-              <span className="text-[10px] tabular-nums">{formatTime(elapsedSeconds)}</span>
+              <span className="text-[10px] tabular-nums">
+                {formatTime(elapsedSeconds)}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Stats grid -- ETA, Distance, Speed when moving */}
+        {/* Stats grid when moving */}
         {isMoving && (
           <div className="grid grid-cols-3 gap-2 px-4 pb-3 pt-2">
             <div className="flex flex-col items-center rounded-xl bg-secondary/50 px-2 py-2.5">
@@ -142,7 +158,7 @@ export function LiveTracker({ data }: { data: TrackingData }) {
             </div>
             <div className="flex flex-col items-center rounded-xl bg-secondary/50 px-2 py-2.5">
               <div className="flex items-center gap-1 text-muted-foreground">
-                <MapPin className="h-3 w-3" />
+                <Route className="h-3 w-3" />
                 <span className="text-[10px] uppercase tracking-wider">Dist</span>
               </div>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
@@ -156,14 +172,19 @@ export function LiveTracker({ data }: { data: TrackingData }) {
               </div>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
                 {Math.round(data.speed)}
-                <span className="text-[10px] font-normal text-muted-foreground"> km/h</span>
+                <span className="text-[10px] font-normal text-muted-foreground">
+                  {" "}
+                  km/h
+                </span>
               </p>
             </div>
           </div>
         )}
 
-        {/* Phase-specific detail for non-moving phases */}
-        {(data.phase === "pickup" || data.phase === "complete" || data.phase === "dispatching") && (
+        {/* Phase-specific info for non-moving phases */}
+        {(data.phase === "pickup" ||
+          data.phase === "complete" ||
+          data.phase === "dispatching") && (
           <div className="px-4 pb-4 pt-1">
             <div className="flex items-center gap-2 rounded-xl bg-secondary/50 px-3 py-2.5">
               <div
@@ -171,9 +192,12 @@ export function LiveTracker({ data }: { data: TrackingData }) {
                 style={{ backgroundColor: config.color }}
               />
               <p className="text-xs text-muted-foreground">
-                {data.phase === "dispatching" && "Calculating optimal route..."}
-                {data.phase === "pickup" && "Patient boarding in progress -- please wait"}
-                {data.phase === "complete" && "Rescue mission complete. System will reset shortly."}
+                {data.phase === "dispatching" &&
+                  "Finding nearest hospital & calculating route..."}
+                {data.phase === "pickup" &&
+                  "Patient boarding in progress -- please wait"}
+                {data.phase === "complete" &&
+                  "Rescue mission complete. System will reset shortly."}
               </p>
             </div>
           </div>
@@ -191,7 +215,9 @@ export function LiveTracker({ data }: { data: TrackingData }) {
                   className="h-1.5 rounded-full transition-all duration-300"
                   style={{
                     width: filled ? "14px" : "6px",
-                    backgroundColor: filled ? config.color : "hsl(220 14% 18%)",
+                    backgroundColor: filled
+                      ? config.color
+                      : "hsl(220 14% 18%)",
                   }}
                 />
               )
